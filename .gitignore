@@ -1,0 +1,21 @@
+# Terraform
+.terraform/
+.terraform-emulator/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# Rehearsal only: replaces the S3 backend with a local one on this machine
+terraform/emulator_override.tf
+terraform/emulator.tfstate*
+
+# Secrets, never commit
+*.pem
+*.key
+.env
+.env.*
+credentials
+*.csv
+
+.DS_Store
