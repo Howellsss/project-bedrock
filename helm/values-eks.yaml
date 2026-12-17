@@ -1,0 +1,9 @@
+cartDatabase:
+  type: redis
+  inClusterRedis:
+    create: false # the cart uses ElastiCache instead
+frontend:
+  externalService: false # the ALB replaces the LoadBalancer Service
+  platform: aws
+loadGenerator:
+  create: true
