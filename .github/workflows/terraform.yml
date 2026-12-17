@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-arn: arn:aws:iam::340700540173:role/bedrock-github-actions
+          role-to-assume: arn:aws:iam::340700540173:role/bedrock-github-actions
           aws-region: us-east-1
       - uses: hashicorp/setup-terraform@v3
         with:
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-arn: arn:aws:iam::340700540173:role/bedrock-github-actions
+          role-to-assume: arn:aws:iam::340700540173:role/bedrock-github-actions
           aws-region: us-east-1
       - uses: hashicorp/setup-terraform@v3
         with:
