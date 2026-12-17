@@ -1,0 +1,114 @@
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "helm-chart/**"
+      - "helm/**"
+      - "k8s/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  CLUSTER: project-bedrock-cluster
+  ECR_PREFIX: 340700540173.dkr.ecr.us-east-1.amazonaws.com/project-bedrock
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - adservice
+          - cartservice
+          - checkoutservice
+          - currencyservice
+          - emailservice
+          - frontend
+          - loadgenerator
+          - paymentservice
+          - productcatalogservice
+          - recommendationservice
+          - shippingservice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::340700540173:role/bedrock-github-actions
+          aws-region: us-east-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - id: ctx
+        run: |
+          if [ -f "src/${{ matrix.service }}/Dockerfile" ]; then
+            echo "path=src/${{ matrix.service }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "path=src/${{ matrix.service }}/src" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.ctx.outputs.path }}
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/project-bedrock/${{ matrix.service }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::340700540173:role/bedrock-github-actions
+          aws-region: us-east-1
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+      - name: Connect to the cluster
+        run: aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
+      - name: Install the app
+        run: |
+          REDIS=$(aws secretsmanager get-secret-value \
+            --secret-id project-bedrock/cart-redis \
+            --query SecretString --output text)
+          echo "::add-mask::$REDIS"
+          helm upgrade --install boutique ./helm-chart \
+            --namespace online-boutique --create-namespace \
+            -f helm/values-eks.yaml \
+            --set images.repository="$ECR_PREFIX" \
+            --set images.tag="${{ github.sha }}" \
+            --set cartDatabase.connectionString="$REDIS" \
+            --wait --timeout 10m
+      - name: Apply the ingress
+        run: kubectl apply -f k8s/ingress.yaml
+      - name: Wait for the load balancer and check health
+        run: |
+          for i in $(seq 1 40); do
+            HOST=$(kubectl get ingress boutique-ingress -n online-boutique \
+              -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            [ -n "$HOST" ] && break
+            sleep 15
+          done
+          echo "ALB: $HOST"
+          echo "ALB: http://$HOST" >> "$GITHUB_STEP_SUMMARY"
+          for i in $(seq 1 40); do
+            if curl -fsS "http://$HOST/_healthz"; then echo; echo "healthy"; exit 0; fi
+            sleep 15
+          done
+          echo "health check failed"; exit 1
