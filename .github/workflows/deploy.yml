@@ -5,10 +5,8 @@ on:
     branches: [main]
     paths:
       - "src/**"
-      - "helm-chart/**"
       - "helm/**"
       - "k8s/**"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:
@@ -88,8 +86,8 @@ jobs:
             --secret-id project-bedrock/cart-redis \
             --query SecretString --output text)
           echo "::add-mask::$REDIS"
-          helm upgrade --install boutique ./helm-chart \
-            --namespace online-boutique --create-namespace \
+          helm upgrade --install onlineboutique ./helm-chart \
+            -n online-boutique --create-namespace \
             -f helm/values-eks.yaml \
             --set images.repository="$ECR_PREFIX" \
             --set images.tag="${{ github.sha }}" \
