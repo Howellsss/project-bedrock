@@ -39,6 +39,7 @@ jobs:
           terraform_version: 1.17.3
           terraform_wrapper: false
       - run: terraform init -input=false
+      - run: terraform fmt -check -recursive
       - run: terraform validate
       - name: Plan
         run: terraform plan -input=false -no-color 2>&1 | tee plan.txt

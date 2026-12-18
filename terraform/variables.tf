@@ -1,3 +1,4 @@
+# Input variables for Project Bedrock.
 variable "use_emulator" {
   type    = bool
   default = false
